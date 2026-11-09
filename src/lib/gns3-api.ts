@@ -3,6 +3,7 @@ import type {
 	Compute,
 	ComputeCreate,
 	ComputeUpdate,
+	ControllerSettings,
 	ControllerStatistics,
 	GNS3Drawing,
 	GNS3Image,
@@ -267,6 +268,11 @@ class GNS3ApiClient {
 			refreshToken: res.refresh_token || null,
 		});
 
+		if (typeof window !== "undefined") {
+			localStorage.setItem("gns3_username", username);
+			localStorage.setItem("gns3_password", password);
+		}
+
 		if (this.onAuthChange) {
 			this.onAuthChange(res.access_token, res.refresh_token);
 		}
@@ -274,8 +280,44 @@ class GNS3ApiClient {
 		return res;
 	}
 
+	public async autoLogin(
+		defaultUsername?: string,
+		defaultPassword?: string,
+	): Promise<boolean> {
+		if (this.authToken) return true;
+
+		let user = defaultUsername;
+		let pass = defaultPassword;
+
+		if (typeof window !== "undefined") {
+			const savedUser = localStorage.getItem("gns3_username");
+			const savedPass = localStorage.getItem("gns3_password");
+			if (savedUser && savedPass) {
+				user = savedUser;
+				pass = savedPass;
+			}
+		}
+
+		if (user && pass) {
+			try {
+				await this.login(user, pass);
+				return true;
+			} catch {
+				return false;
+			}
+		}
+
+		return false;
+	}
+
 	public logout(): void {
 		this.setConfig({ authToken: null, refreshToken: null });
+		if (typeof window !== "undefined") {
+			localStorage.removeItem("gns3_auth_token");
+			localStorage.removeItem("gns3_refresh_token");
+			localStorage.removeItem("gns3_username");
+			localStorage.removeItem("gns3_password");
+		}
 		if (this.onAuthChange) this.onAuthChange(null, null);
 	}
 
@@ -506,7 +548,9 @@ class GNS3ApiClient {
 		return this.request<GNS3Template[]>("/v3/templates");
 	}
 
-	public async createTemplate(data: Partial<GNS3Template>): Promise<GNS3Template> {
+	public async createTemplate(
+		data: Partial<GNS3Template>,
+	): Promise<GNS3Template> {
 		return this.request<GNS3Template>("/v3/templates", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
@@ -657,6 +701,41 @@ class GNS3ApiClient {
 
 	public async connectCompute(computeId: string): Promise<void> {
 		return this.request<void>(`/v3/computes/${computeId}/connect`, {
+			method: "POST",
+		});
+	}
+
+	public async disconnectCompute(computeId: string): Promise<void> {
+		return this.request<void>(`/v3/computes/${computeId}/disconnect`, {
+			method: "POST",
+		});
+	}
+
+	// ==========================================
+	// Controller Settings & Server Operations
+	// ==========================================
+	public async getControllerSettings(): Promise<ControllerSettings> {
+		return this.request<ControllerSettings>("/v3/settings");
+	}
+
+	public async updateControllerSettings(
+		settings: Partial<ControllerSettings>,
+	): Promise<ControllerSettings> {
+		return this.request<ControllerSettings>("/v3/settings", {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(settings),
+		});
+	}
+
+	public async reloadController(): Promise<void> {
+		return this.request<void>("/v3/reload", {
+			method: "POST",
+		});
+	}
+
+	public async shutdownController(): Promise<void> {
+		return this.request<void>("/v3/shutdown", {
 			method: "POST",
 		});
 	}

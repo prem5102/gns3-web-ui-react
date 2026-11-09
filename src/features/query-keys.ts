@@ -10,6 +10,7 @@ export const queryKeys = {
 		all: ["controller"] as const,
 		version: () => ["controller", "version"] as const,
 		me: () => ["controller", "me"] as const,
+		settings: () => ["controller", "settings"] as const,
 	},
 	projects: {
 		all: ["projects"] as const,
@@ -104,6 +105,7 @@ export const controllerKeys = {
 	all: queryKeys.controller.all,
 	version: queryKeys.controller.version(),
 	me: queryKeys.controller.me(),
+	settings: queryKeys.controller.settings(),
 };
 
 /**
@@ -170,6 +172,14 @@ export const controllerMeQueryOptions = () =>
 		queryFn: () => gns3Api.getMe(),
 		retry: false,
 		enabled: Boolean(gns3Api.getAuthToken()),
+	});
+
+export const controllerSettingsQueryOptions = () =>
+	queryOptions({
+		queryKey: queryKeys.controller.settings(),
+		queryFn: () => gns3Api.getControllerSettings(),
+		retry: 1,
+		staleTime: 60000,
 	});
 
 export const computesQueryOptions = () =>

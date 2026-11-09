@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -19,15 +18,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useCreateCompute } from "@/features/computes/use-computes";
-
-const addComputeSchema = z.object({
-	name: z.string().optional(),
-	host: z.string().min(1, "Host is required"),
-	port: z.coerce.number().min(1).max(65535, "Port must be between 1 and 65535"),
-	protocol: z.enum(["http", "https"]),
-	user: z.string().optional(),
-	password: z.string().optional(),
-});
+import { ComputeCreateSchema } from "@/types/gns3";
 
 interface AddComputeDialogProps {
 	open: boolean;
@@ -40,8 +31,8 @@ export function AddComputeDialog({
 }: AddComputeDialogProps) {
 	const createComputeMutation = useCreateCompute();
 	const [name, setName] = useState("");
-	const [host, setHost] = useState("127.0.0.1");
-	const [port, setPort] = useState("3080");
+	const [host, setHost] = useState("");
+	const [port, setPort] = useState("");
 	const [protocol, setProtocol] = useState<"http" | "https">("http");
 	const [user, setUser] = useState("");
 	const [password, setPassword] = useState("");
@@ -50,8 +41,8 @@ export function AddComputeDialog({
 
 	const reset = () => {
 		setName("");
-		setHost("127.0.0.1");
-		setPort("3080");
+		setHost("");
+		setPort("");
 		setProtocol("http");
 		setUser("");
 		setPassword("");
@@ -63,12 +54,12 @@ export function AddComputeDialog({
 		e.preventDefault();
 		setSubmitError(null);
 
-		const result = addComputeSchema.safeParse({
-			name: name || undefined,
-			host,
-			port: Number(port),
+		const result = ComputeCreateSchema.safeParse({
+			name: name.trim() || undefined,
+			host: host.trim(),
+			port: port.trim() ? Number(port.trim()) : 3080,
 			protocol,
-			user: user || undefined,
+			user: user.trim() || undefined,
 			password: password || undefined,
 		});
 
@@ -84,51 +75,52 @@ export function AddComputeDialog({
 
 		try {
 			await createComputeMutation.mutateAsync({
-				name: name || undefined,
-				host,
-				port: Number(port),
-				protocol,
-				user: user || undefined,
-				password: password || undefined,
+				name: result.data.name,
+				host: result.data.host,
+				port: result.data.port,
+				protocol: result.data.protocol,
+				user: result.data.user,
+				password: result.data.password,
 			});
 			reset();
 			onOpenChange(false);
 		} catch (err: unknown) {
-			setSubmitError((err as Error).message || "Failed to add compute node");
+			setSubmitError(
+				(err as Error).message ||
+					"Failed to register compute node. Verify host address and port.",
+			);
 		}
 	};
 
 	return (
 		<Dialog
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) {
-					reset();
-				}
-				onOpenChange(next);
+			onOpenChange={(v) => {
+				if (!v) reset();
+				onOpenChange(v);
 			}}
 		>
 			<DialogContent className="sm:max-w-md">
-				<DialogHeader>
-					<DialogTitle>Add Compute Node</DialogTitle>
-					<DialogDescription>
-						Connect a remote GNS3 compute server to distribute VM and container
-						emulation workloads.
-					</DialogDescription>
-				</DialogHeader>
+				<form onSubmit={onSubmit} className="space-y-4">
+					<DialogHeader>
+						<DialogTitle>Add Compute Node</DialogTitle>
+						<DialogDescription>
+							Connect an external hypervisor daemon or remote compute instance
+							to the GNS3 controller.
+						</DialogDescription>
+					</DialogHeader>
 
-				<form onSubmit={onSubmit} className="space-y-4 py-2">
 					{submitError && (
-						<div className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md">
+						<div className="p-3 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20">
 							{submitError}
 						</div>
 					)}
 
 					<div className="space-y-1.5">
-						<Label htmlFor="compute-name">Compute Name (Optional)</Label>
+						<Label htmlFor="compute-name">Node Name (Optional)</Label>
 						<Input
 							id="compute-name"
-							placeholder="e.g. Remote Server 1"
+							placeholder="e.g. Hypervisor East 1"
 							value={name}
 							onChange={(e) => setName(e.target.value)}
 						/>
@@ -152,10 +144,10 @@ export function AddComputeDialog({
 						</div>
 
 						<div className="col-span-2 space-y-1.5">
-							<Label htmlFor="compute-host">Host</Label>
+							<Label htmlFor="compute-host">Host Address</Label>
 							<Input
 								id="compute-host"
-								placeholder="127.0.0.1 or domain"
+								placeholder="e.g. 192.168.1.100 or compute1.lan"
 								value={host}
 								onChange={(e) => {
 									setHost(e.target.value);
@@ -187,16 +179,16 @@ export function AddComputeDialog({
 
 					<div className="grid grid-cols-2 gap-3">
 						<div className="space-y-1.5">
-							<Label htmlFor="compute-user">Username</Label>
+							<Label htmlFor="compute-user">Username (Optional)</Label>
 							<Input
 								id="compute-user"
-								placeholder="admin"
+								placeholder="Compute Username"
 								value={user}
 								onChange={(e) => setUser(e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label htmlFor="compute-pass">Password</Label>
+							<Label htmlFor="compute-pass">Password (Optional)</Label>
 							<Input
 								id="compute-pass"
 								type="password"

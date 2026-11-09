@@ -43,6 +43,7 @@ export function NodeModelModal({
 				templateId: template.template_id,
 				x: Math.floor(Math.random() * 200) + 150,
 				y: Math.floor(Math.random() * 200) + 150,
+				computeId: template.compute_id,
 			},
 			{
 				onSuccess: () => {
@@ -139,7 +140,9 @@ export function NodeModelModal({
 										<span>Compute Engine</span>
 									</div>
 									<span className="font-semibold text-foreground font-mono">
-										{template.compute_id || "local"}
+										{template.compute_id === "local"
+											? "Built-in Controller"
+											: template.compute_id || "Default Compute"}
 									</span>
 								</div>
 

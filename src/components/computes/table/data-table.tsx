@@ -37,8 +37,11 @@ export function ComputesDataTable({
 	isLoading = false,
 	columns: userColumns,
 	onConnect,
+	onDisconnect,
 	onDelete,
+	onInspect,
 	isConnecting = false,
+	isDisconnecting = false,
 }: ComputesDataTableProps) {
 	const [sorting, setSorting] = useState<SortingState>([
 		{ id: "name", desc: false },
@@ -51,10 +54,20 @@ export function ComputesDataTable({
 		() =>
 			getComputeColumns({
 				onConnect,
+				onDisconnect,
 				onDelete,
+				onInspect,
 				isConnecting,
+				isDisconnecting,
 			}),
-		[onConnect, onDelete, isConnecting],
+		[
+			onConnect,
+			onDisconnect,
+			onDelete,
+			onInspect,
+			isConnecting,
+			isDisconnecting,
+		],
 	);
 
 	const tableColumns = userColumns ?? defaultColumns;
@@ -62,10 +75,20 @@ export function ComputesDataTable({
 	const tableMeta = useMemo(
 		() => ({
 			onConnect,
+			onDisconnect,
 			onDelete,
+			onInspect,
 			isConnecting,
+			isDisconnecting,
 		}),
-		[onConnect, onDelete, isConnecting],
+		[
+			onConnect,
+			onDisconnect,
+			onDelete,
+			onInspect,
+			isConnecting,
+			isDisconnecting,
+		],
 	);
 
 	const table = useTable({

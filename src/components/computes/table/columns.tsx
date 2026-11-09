@@ -1,5 +1,15 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Activity, Cpu, HardDrive, Link2, Server, Trash2 } from "lucide-react";
+import {
+	Activity,
+	Cpu,
+	HardDrive,
+	Info,
+	Link2,
+	Server,
+	Trash2,
+	Unlink,
+	Zap,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { DataTableFeatures } from "@/components/ui/data-table";
@@ -8,8 +18,11 @@ import type { Compute } from "@/types/gns3";
 
 export interface ComputeTableActions {
 	onConnect?: (computeId: string) => void;
+	onDisconnect?: (computeId: string) => void;
 	onDelete?: (compute: Compute) => void;
+	onInspect?: (compute: Compute) => void;
 	isConnecting?: boolean;
+	isDisconnecting?: boolean;
 }
 
 export function getComputeColumns(
@@ -23,19 +36,29 @@ export function getComputeColumns(
 			),
 			cell: ({ row }) => {
 				const compute = row.original;
+				const isController =
+					compute.is_controller || compute.compute_id === "local";
 				return (
 					<div className="flex items-center gap-3">
 						<div className="w-8 h-8 rounded-md bg-muted/60 flex items-center justify-center text-muted-foreground shrink-0">
 							<Server className="w-4 h-4" />
 						</div>
 						<div className="flex flex-col min-w-0">
-							<span className="font-semibold text-xs truncate text-foreground">
-								{compute.name || compute.compute_id}
-							</span>
+							<div className="flex items-center gap-1.5">
+								<span className="font-semibold text-xs truncate text-foreground">
+									{compute.name || compute.compute_id}
+								</span>
+								{isController && (
+									<Badge
+										variant="outline"
+										className="text-[9px] px-1 py-0 h-4 bg-primary/5 text-primary border-primary/20"
+									>
+										Controller
+									</Badge>
+								)}
+							</div>
 							<span className="text-[10px] text-muted-foreground font-mono truncate">
-								{compute.compute_id === "local"
-									? "Controller Local"
-									: compute.compute_id}
+								{isController ? "Built-in Controller" : compute.compute_id}
 							</span>
 						</div>
 					</div>
@@ -46,11 +69,10 @@ export function getComputeColumns(
 				if (!q) return true;
 				const c = row.original;
 				return Boolean(
-					(c.name && c.name.toLowerCase().includes(q)) ||
+					c.name?.toLowerCase().includes(q) ||
 						c.compute_id.toLowerCase().includes(q) ||
 						c.host.toLowerCase().includes(q) ||
-						(c.capabilities?.platform &&
-							c.capabilities.platform.toLowerCase().includes(q)),
+						c.capabilities?.platform?.toLowerCase().includes(q),
 				);
 			},
 		},
@@ -107,15 +129,52 @@ export function getComputeColumns(
 			},
 		},
 		{
-			id: "platform",
+			id: "emulators",
 			header: ({ column }) => (
-				<DataTableColumnHeader column={column} title="Platform" />
+				<DataTableColumnHeader column={column} title="Capabilities" />
 			),
-			cell: ({ row }) => (
-				<span className="text-xs text-foreground">
-					{row.original.capabilities?.platform || "Linux"}
-				</span>
-			),
+			cell: ({ row }) => {
+				const c = row.original;
+				const nodeTypes = c.capabilities?.node_types ?? [];
+				const hasKvm = c.capabilities?.kvm;
+
+				if (nodeTypes.length === 0) {
+					return (
+						<span className="text-xs text-muted-foreground">
+							{c.capabilities?.platform || "Standard"}
+						</span>
+					);
+				}
+
+				return (
+					<div className="flex items-center gap-1 flex-wrap max-w-xs">
+						{hasKvm && (
+							<Badge
+								variant="secondary"
+								className="text-[9px] px-1 py-0 h-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 gap-0.5"
+								title="KVM Hardware Acceleration Enabled"
+							>
+								<Zap className="w-2.5 h-2.5" />
+								KVM
+							</Badge>
+						)}
+						{nodeTypes.slice(0, 3).map((type) => (
+							<Badge
+								key={type}
+								variant="outline"
+								className="text-[9px] px-1 py-0 h-4 font-mono uppercase"
+							>
+								{type}
+							</Badge>
+						))}
+						{nodeTypes.length > 3 && (
+							<span className="text-[10px] text-muted-foreground font-mono">
+								+{nodeTypes.length - 3}
+							</span>
+						)}
+					</div>
+				);
+			},
 		},
 		{
 			id: "resources",
@@ -156,41 +215,64 @@ export function getComputeColumns(
 				const compute = row.original;
 				const meta =
 					(table.options.meta as ComputeTableActions | undefined) ?? actions;
-
-				if (compute.compute_id === "local") {
-					return (
-						<div className="flex justify-end">
-							<Badge
-								variant="outline"
-								className="text-[10px] text-muted-foreground"
-							>
-								Managed
-							</Badge>
-						</div>
-					);
-				}
+				const isController =
+					compute.is_controller || compute.compute_id === "local";
 
 				return (
 					<div className="flex items-center justify-end gap-1">
 						<Button
 							size="icon-xs"
 							variant="ghost"
-							title="Connect Compute"
-							onClick={() => meta?.onConnect?.(compute.compute_id)}
-							disabled={meta?.isConnecting}
-							className="h-7 w-7 text-primary hover:text-primary"
+							title="Inspect Compute Details"
+							onClick={() => meta?.onInspect?.(compute)}
+							className="h-7 w-7 text-muted-foreground hover:text-foreground"
 						>
-							<Link2 className="w-3.5 h-3.5" />
+							<Info className="w-3.5 h-3.5" />
 						</Button>
-						<Button
-							size="icon-xs"
-							variant="ghost"
-							title="Delete Compute"
-							className="h-7 w-7 text-destructive hover:bg-destructive/10"
-							onClick={() => meta?.onDelete?.(compute)}
-						>
-							<Trash2 className="w-3.5 h-3.5" />
-						</Button>
+
+						{isController ? (
+							<Badge
+								variant="outline"
+								className="text-[10px] text-muted-foreground ml-1"
+							>
+								Managed
+							</Badge>
+						) : (
+							<>
+								{compute.connected ? (
+									<Button
+										size="icon-xs"
+										variant="ghost"
+										title="Disconnect Compute"
+										onClick={() => meta?.onDisconnect?.(compute.compute_id)}
+										disabled={meta?.isDisconnecting}
+										className="h-7 w-7 text-amber-500 hover:text-amber-600 hover:bg-amber-500/10"
+									>
+										<Unlink className="w-3.5 h-3.5" />
+									</Button>
+								) : (
+									<Button
+										size="icon-xs"
+										variant="ghost"
+										title="Connect Compute"
+										onClick={() => meta?.onConnect?.(compute.compute_id)}
+										disabled={meta?.isConnecting}
+										className="h-7 w-7 text-primary hover:text-primary"
+									>
+										<Link2 className="w-3.5 h-3.5" />
+									</Button>
+								)}
+								<Button
+									size="icon-xs"
+									variant="ghost"
+									title="Delete Compute"
+									className="h-7 w-7 text-destructive hover:bg-destructive/10"
+									onClick={() => meta?.onDelete?.(compute)}
+								>
+									<Trash2 className="w-3.5 h-3.5" />
+								</Button>
+							</>
+						)}
 					</div>
 				);
 			},

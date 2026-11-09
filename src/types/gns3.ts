@@ -237,14 +237,55 @@ export const GNS3DrawingSchema = z.object({
 });
 
 // ==========================================
-// UI Connection & Configuration
+// UI Connection & Controller Configuration
 // ==========================================
+export type ControllerConnectionStatus =
+	| "connected"
+	| "connecting"
+	| "disconnected"
+	| "error";
+
+export interface GNS3Controller {
+	id: string;
+	name: string;
+	url: string; // e.g. http://127.0.0.1:3080 or /api/gns3
+	host?: string;
+	port?: number;
+	protocol?: "http" | "https";
+	username?: string;
+	password?: string;
+	authToken?: string | null;
+	refreshToken?: string | null;
+	is_active?: boolean;
+	status?: ControllerConnectionStatus;
+	version?: string;
+	last_connected_at?: string;
+	last_error?: string | null;
+}
+
 export interface ControllerConfig {
+	id?: string;
+	name?: string;
 	baseUrl: string; // e.g. http://127.0.0.1:80 or /api/gns3
+	host?: string;
+	port?: number;
+	protocol?: "http" | "https";
 	username: string;
-	password: string;
+	password?: string;
 	authToken: string | null;
 	refreshToken: string | null;
+}
+
+export interface ControllerSettings {
+	host?: string;
+	port?: number;
+	protocol?: string;
+	ssl?: boolean;
+	auto_start?: boolean;
+	ubridge_path?: string;
+	path?: string;
+	drawings?: Record<string, unknown>;
+	[key: string]: unknown;
 }
 
 // ==========================================
@@ -257,6 +298,23 @@ export interface ComputeCapabilities {
 	cpus?: number;
 	memory?: number;
 	disk_size?: number;
+	kvm?: boolean;
+	qemu?: {
+		kvm?: boolean;
+		version?: string;
+	};
+	docker?: {
+		version?: string;
+		running?: boolean;
+	};
+	iou?: {
+		installed?: boolean;
+		license_valid?: boolean;
+	};
+	dynamips?: {
+		version?: string;
+	};
+	[key: string]: unknown;
 }
 
 export interface Compute {
@@ -272,6 +330,10 @@ export interface Compute {
 	port: number;
 	protocol: string;
 	user?: string;
+	is_controller?: boolean;
+	cpu_count?: number;
+	memory_total?: number;
+	disk_total?: number;
 }
 
 export interface ComputeCreate {
@@ -290,7 +352,27 @@ export interface ComputeUpdate {
 	user?: string;
 	password?: string;
 	name?: string;
+	connected?: boolean;
 }
+
+export const ComputeCreateSchema = z.object({
+	protocol: z.enum(["http", "https"]),
+	host: z.string().min(1, "Host is required"),
+	port: z.coerce.number().min(1).max(65535, "Port must be between 1 and 65535"),
+	user: z.string().optional(),
+	password: z.string().optional(),
+	name: z.string().optional(),
+});
+
+export const ComputeUpdateSchema = z.object({
+	protocol: z.enum(["http", "https"]).optional(),
+	host: z.string().min(1).optional(),
+	port: z.coerce.number().min(1).max(65535).optional(),
+	user: z.string().optional(),
+	password: z.string().optional(),
+	name: z.string().optional(),
+	connected: z.boolean().optional(),
+});
 
 // ==========================================
 // Statistics & System Status

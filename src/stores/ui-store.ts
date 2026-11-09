@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { gns3Api } from "@/lib/gns3-api";
+import type { ControllerConnectionStatus, GNS3Controller } from "@/types/gns3";
 
 export interface ControllerEvent {
 	id: string;
@@ -16,10 +18,7 @@ export type SidebarTab =
 	| "links"
 	| "consoles";
 export type BottomTab = "consoles" | "editor" | "events" | "logs";
-export type ControllerConnectionStatus =
-	| "connected"
-	| "connecting"
-	| "disconnected";
+export type { ControllerConnectionStatus };
 
 interface UIState {
 	// Panels
@@ -33,10 +32,13 @@ interface UIState {
 	// Theme
 	theme: "dark" | "light";
 
-	// Settings
+	// Controllers & Settings
 	settingsModalOpen: boolean;
+	controllers: GNS3Controller[];
+	activeControllerId: string;
 	controllerUrl: string;
 	controllerUsername: string;
+	controllerPassword?: string;
 
 	// Controller Connection Status (ephemeral)
 	controllerConnectionStatus: ControllerConnectionStatus;
@@ -64,7 +66,15 @@ interface UIState {
 	setTheme: (theme: "dark" | "light") => void;
 	toggleTheme: () => void;
 	setSettingsModalOpen: (open: boolean) => void;
-	setControllerConfig: (url: string, username: string) => void;
+	setControllerConfig: (
+		url: string,
+		username?: string,
+		password?: string,
+	) => void;
+	addController: (controller: GNS3Controller) => void;
+	removeController: (id: string) => void;
+	setActiveController: (id: string) => void;
+	updateController: (id: string, updates: Partial<GNS3Controller>) => void;
 	openConsoleForNode: (nodeId: string) => void;
 	closeConsoleForNode: (nodeId: string) => void;
 	closeAllConsoles: () => void;
@@ -88,8 +98,21 @@ export const useUIStore = create<UIState>()(
 			theme: "dark",
 
 			settingsModalOpen: false,
+			controllers: [
+				{
+					id: "default-controller",
+					name: "Primary GNS3 Controller",
+					url: "/api/gns3",
+					username: "",
+					password: "",
+					is_active: true,
+					status: "disconnected",
+				},
+			],
+			activeControllerId: "default-controller",
 			controllerUrl: "/api/gns3",
-			controllerUsername: "admin",
+			controllerUsername: "",
+			controllerPassword: "",
 
 			controllerConnectionStatus: "disconnected",
 			setControllerConnectionStatus: (controllerConnectionStatus) =>
@@ -133,8 +156,78 @@ export const useUIStore = create<UIState>()(
 			},
 
 			setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
-			setControllerConfig: (url, username) =>
-				set({ controllerUrl: url, controllerUsername: username }),
+			setControllerConfig: (url, username, password) => {
+				set((state) => {
+					const activeId = state.activeControllerId;
+					const updatedControllers = state.controllers.map((c) =>
+						c.id === activeId
+							? {
+									...c,
+									url,
+									username: username ?? c.username,
+									password: password ?? c.password,
+								}
+							: c,
+					);
+					return {
+						controllerUrl: url,
+						controllerUsername: username ?? state.controllerUsername,
+						controllerPassword: password ?? state.controllerPassword,
+						controllers: updatedControllers,
+					};
+				});
+				gns3Api.setConfig({ baseUrl: url });
+			},
+
+			addController: (controller) =>
+				set((state) => ({
+					controllers: [
+						...state.controllers.filter((c) => c.id !== controller.id),
+						controller,
+					],
+				})),
+
+			removeController: (id) =>
+				set((state) => {
+					const remaining = state.controllers.filter((c) => c.id !== id);
+					const nextActive =
+						state.activeControllerId === id
+							? remaining[0]?.id || ""
+							: state.activeControllerId;
+					const nextCtrl = remaining.find((c) => c.id === nextActive);
+					return {
+						controllers: remaining,
+						activeControllerId: nextActive,
+						controllerUrl: nextCtrl?.url || state.controllerUrl,
+						controllerUsername:
+							nextCtrl?.username || state.controllerUsername,
+						controllerPassword:
+							nextCtrl?.password || state.controllerPassword,
+					};
+				}),
+
+			setActiveController: (id) => {
+				const ctrl = get().controllers.find((c) => c.id === id);
+				if (ctrl) {
+					set({
+						activeControllerId: id,
+						controllerUrl: ctrl.url,
+						controllerUsername: ctrl.username || "",
+						controllerPassword: ctrl.password || "",
+					});
+					gns3Api.setConfig({
+						baseUrl: ctrl.url,
+						authToken: ctrl.authToken || null,
+					});
+				}
+			},
+
+			updateController: (id, updates) =>
+				set((state) => ({
+					controllers: state.controllers.map((c) =>
+						c.id === id ? { ...c, ...updates } : c,
+					),
+				})),
 
 			openConsoleForNode: (nodeId) => {
 				const { openConsoles } = get();
@@ -212,8 +305,11 @@ export const useUIStore = create<UIState>()(
 			name: "gns3-ui-storage",
 			partialize: (state) => ({
 				theme: state.theme,
+				controllers: state.controllers,
+				activeControllerId: state.activeControllerId,
 				controllerUrl: state.controllerUrl,
 				controllerUsername: state.controllerUsername,
+				controllerPassword: state.controllerPassword,
 				sidebarOpen: state.sidebarOpen,
 				rightPanelOpen: state.rightPanelOpen,
 				bottomPanelHeight: state.bottomPanelHeight,

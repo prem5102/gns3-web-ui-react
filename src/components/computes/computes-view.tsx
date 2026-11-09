@@ -15,18 +15,28 @@ import {
 	useComputes,
 	useConnectCompute,
 	useDeleteCompute,
+	useDisconnectCompute,
 } from "@/features/computes/use-computes";
 import type { Compute } from "@/types/gns3";
 import { AddComputeDialog } from "./add-compute-dialog";
+import { ComputeDetailsDialog } from "./compute-details-dialog";
 import { ComputesDataTable } from "./table";
 
 export function ComputesView() {
 	const { data: computes = [], isLoading, isFetching, refetch } = useComputes();
 	const deleteComputeMutation = useDeleteCompute();
 	const connectComputeMutation = useConnectCompute();
+	const disconnectComputeMutation = useDisconnectCompute();
 
 	const [addDialogOpen, setAddDialogOpen] = useState(false);
 	const [computeToDelete, setComputeToDelete] = useState<Compute | null>(null);
+	const [selectedComputeForDetails, setSelectedComputeForDetails] =
+		useState<Compute | null>(null);
+
+	const activeCompute =
+		computes.find(
+			(c) => c.compute_id === selectedComputeForDetails?.compute_id,
+		) ?? selectedComputeForDetails;
 
 	const handleDeleteConfirm = async () => {
 		if (computeToDelete) {
@@ -78,12 +88,26 @@ export function ComputesView() {
 				data={computes}
 				isLoading={isLoading}
 				onConnect={(id) => connectComputeMutation.mutate(id)}
+				onDisconnect={(id) => disconnectComputeMutation.mutate(id)}
 				onDelete={(c) => setComputeToDelete(c)}
+				onInspect={(c) => setSelectedComputeForDetails(c)}
 				isConnecting={connectComputeMutation.isPending}
+				isDisconnecting={disconnectComputeMutation.isPending}
 			/>
 
 			{/* Add Compute Modal */}
 			<AddComputeDialog open={addDialogOpen} onOpenChange={setAddDialogOpen} />
+
+			{/* Compute Details Modal */}
+			<ComputeDetailsDialog
+				compute={activeCompute}
+				open={Boolean(selectedComputeForDetails)}
+				onOpenChange={(open) => !open && setSelectedComputeForDetails(null)}
+				onConnect={(id) => connectComputeMutation.mutate(id)}
+				onDisconnect={(id) => disconnectComputeMutation.mutate(id)}
+				isConnecting={connectComputeMutation.isPending}
+				isDisconnecting={disconnectComputeMutation.isPending}
+			/>
 
 			{/* Delete Confirmation Dialog */}
 			<AlertDialog

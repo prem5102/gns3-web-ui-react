@@ -24,12 +24,20 @@ export function useCreateNodeFromTemplate(projectId: string) {
 			x,
 			y,
 			name,
+			computeId,
 		}: {
 			templateId: string;
 			x: number;
 			y: number;
 			name?: string;
-		}) => gns3Api.createNodeFromTemplate(projectId, templateId, { x, y, name }),
+			computeId?: string;
+		}) =>
+			gns3Api.createNodeFromTemplate(projectId, templateId, {
+				x,
+				y,
+				name,
+				compute_id: computeId,
+			}),
 		onSuccess: (node: GNS3Node) => {
 			queryClient.setQueryData<GNS3Node[]>(
 				nodeKeys.all(projectId),

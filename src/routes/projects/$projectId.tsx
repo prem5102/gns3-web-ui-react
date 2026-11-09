@@ -42,16 +42,16 @@ function ProjectLabWorkspace() {
   const { data: projects = [], isLoading: isLoadingProjects } = useProjects();
   const { data: project, isLoading: isLoadingProject, isError } = useProject(projectId);
   const openProjectMutation = useOpenProject();
-  const { theme } = useUIStore();
+  const { theme, controllerUsername, controllerPassword } = useUIStore();
 
-  // Try auto-login with default admin / admin on first load if not authenticated
+  // Try auto-login with configured credentials on first load if not authenticated
   useEffect(() => {
     if (!gns3Api.getAuthToken()) {
-      gns3Api.login("admin", "admin").catch(() => {
+      gns3Api.autoLogin(controllerUsername, controllerPassword).catch(() => {
         // Ignored if custom credentials configured
       });
     }
-  }, []);
+  }, [controllerUsername, controllerPassword]);
 
   // Synchronize route projectId with activeProjectId in store
   useEffect(() => {

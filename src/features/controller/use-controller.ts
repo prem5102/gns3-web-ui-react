@@ -1,11 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { controllerKeys } from "@/features/query-keys";
+import { controllerKeys, controllerSettingsQueryOptions } from "@/features/query-keys";
 import { gns3Api } from "@/lib/gns3-api";
 import { type ControllerConnectionStatus, useUIStore } from "@/stores/ui-store";
+import type { ControllerSettings } from "@/types/gns3";
 import { WebSocketEventManager } from "./websocket-event-manager";
 
 export { controllerKeys, WebSocketEventManager };
+
+export function useControllerSettings() {
+	return useQuery(controllerSettingsQueryOptions());
+}
+
+export function useUpdateControllerSettings() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: (settings: Partial<ControllerSettings>) =>
+			gns3Api.updateControllerSettings(settings),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: controllerKeys.settings });
+		},
+	});
+}
 
 export function useControllerVersion() {
 	return useQuery({

@@ -58,9 +58,9 @@ export function getTemplateColumns(
 				const t = row.original;
 				return Boolean(
 					t.name.toLowerCase().includes(q) ||
-						(t.template_type && t.template_type.toLowerCase().includes(q)) ||
-						(t.category && t.category.toLowerCase().includes(q)) ||
-						(t.usage && t.usage.toLowerCase().includes(q)),
+						t.template_type?.toLowerCase().includes(q) ||
+						t.category?.toLowerCase().includes(q) ||
+						t.usage?.toLowerCase().includes(q),
 				);
 			},
 		},
@@ -110,11 +110,16 @@ export function getTemplateColumns(
 			header: ({ column }) => (
 				<DataTableColumnHeader column={column} title="Compute Node" />
 			),
-			cell: ({ row }) => (
-				<span className="text-xs text-muted-foreground font-mono">
-					{row.original.compute_id || "local"}
-				</span>
-			),
+			cell: ({ row }) => {
+				const computeId = row.original.compute_id;
+				return (
+					<span className="text-xs text-muted-foreground font-mono">
+						{computeId === "local"
+							? "Built-in Controller"
+							: computeId || "Default"}
+					</span>
+				);
+			},
 		},
 		{
 			accessorKey: "builtin",
