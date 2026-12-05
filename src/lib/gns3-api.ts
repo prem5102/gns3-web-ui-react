@@ -705,12 +705,6 @@ class GNS3ApiClient {
 		});
 	}
 
-	public async disconnectCompute(computeId: string): Promise<void> {
-		return this.request<void>(`/v3/computes/${computeId}/disconnect`, {
-			method: "POST",
-		});
-	}
-
 	// ==========================================
 	// Controller Settings & Server Operations
 	// ==========================================
