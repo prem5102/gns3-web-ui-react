@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { DashboardSidebar } from "@/components/layout/dashboard-sidebar";
 import { SettingsModal } from "@/components/settings/settings-modal";
@@ -16,14 +16,37 @@ export const Route = createFileRoute("/_dashboard")({
 });
 
 function DashboardLayout() {
-	const { theme, controllerUsername, controllerPassword } = useUIStore();
+	const navigate = useNavigate();
+	const {
+		theme,
+		activeControllerId,
+		isControllerAuthenticated,
+		getActiveController,
+	} = useUIStore();
 
-	// Auto-login on mount if not authenticated using configured credentials
+	const activeController = getActiveController();
+
+	// Guard: If no active controller or not authenticated, redirect to controller selection screen
 	useEffect(() => {
-		if (!gns3Api.getAuthToken()) {
-			gns3Api.autoLogin(controllerUsername, controllerPassword).catch(() => {});
+		if (
+			!activeControllerId ||
+			!isControllerAuthenticated ||
+			!activeController
+		) {
+			navigate({ to: "/" });
+		} else {
+			// Ensure API client targets the active controller URL
+			gns3Api.setConfig({
+				baseUrl: activeController.url,
+				authToken: activeController.authToken || null,
+			});
 		}
-	}, [controllerUsername, controllerPassword]);
+	}, [
+		activeControllerId,
+		isControllerAuthenticated,
+		activeController,
+		navigate,
+	]);
 
 	// Sync active theme to document root
 	useEffect(() => {
@@ -37,6 +60,10 @@ function DashboardLayout() {
 			}
 		}
 	}, [theme]);
+
+	if (!activeControllerId || !isControllerAuthenticated) {
+		return null;
+	}
 
 	return (
 		<TooltipProvider delayDuration={200}>

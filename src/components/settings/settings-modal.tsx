@@ -1,12 +1,12 @@
+import { useNavigate } from "@tanstack/react-router";
 import {
 	AlertCircle,
+	ArrowLeftRight,
 	Check,
 	Moon,
-	Plus,
 	RefreshCw,
 	Server,
 	Sun,
-	Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,13 +21,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
-import {
 	useControllerMe,
 	useControllerVersion,
 } from "@/features/controller/use-controller";
@@ -35,28 +28,26 @@ import { gns3Api } from "@/lib/gns3-api";
 import { useUIStore } from "@/stores/ui-store";
 
 export function SettingsModal() {
+	const navigate = useNavigate();
 	const {
 		settingsModalOpen,
 		setSettingsModalOpen,
-		controllerUrl,
-		controllerUsername,
-		controllerPassword,
-		controllers,
-		activeControllerId,
-		setActiveController,
-		addController,
-		removeController,
-		setControllerConfig,
+		getActiveController,
+		updateController,
+		disconnectController,
 		addEvent,
 		theme,
 		setTheme,
 	} = useUIStore();
 
-	const [url, setUrl] = useState(controllerUrl);
-	const [username, setUsername] = useState(controllerUsername);
-	const [password, setPassword] = useState(controllerPassword || "");
-	const [controllerName, setControllerName] = useState("");
-	const [isAddingNew, setIsAddingNew] = useState(false);
+	const activeController = getActiveController();
+
+	const [name, setName] = useState(activeController?.name || "");
+	const [url, setUrl] = useState(
+		activeController?.url || "http://127.0.0.1:3080",
+	);
+	const [username, setUsername] = useState(activeController?.username || "");
+	const [password, setPassword] = useState(activeController?.password || "");
 	const [testing, setTesting] = useState(false);
 	const [testResult, setTestResult] = useState<{
 		success: boolean;
@@ -67,50 +58,41 @@ export function SettingsModal() {
 	const { refetch: refetchVersion } = useControllerVersion();
 	const { refetch: refetchMe } = useControllerMe();
 
-	// Sync local form state whenever the active controller or modal opens
 	useEffect(() => {
-		if (settingsModalOpen) {
-			const active = controllers.find((c) => c.id === activeControllerId);
-			setUrl(active?.url || controllerUrl);
-			setUsername(active?.username || controllerUsername);
-			setPassword(active?.password || controllerPassword || "");
-			setTestResult(null);
-			setIsAddingNew(false);
-		}
-	}, [
-		settingsModalOpen,
-		activeControllerId,
-		controllers,
-		controllerUrl,
-		controllerUsername,
-		controllerPassword,
-	]);
-
-	const handleSelectController = (id: string) => {
-		setActiveController(id);
-		const selected = controllers.find((c) => c.id === id);
-		if (selected) {
-			setUrl(selected.url);
-			setUsername(selected.username || "");
-			setPassword(selected.password || "");
+		if (settingsModalOpen && activeController) {
+			setName(activeController.name);
+			setUrl(activeController.url);
+			setUsername(activeController.username || "");
+			setPassword(activeController.password || "");
 			setTestResult(null);
 		}
-	};
+	}, [settingsModalOpen, activeController]);
 
 	const handleTestAndSave = async () => {
+		if (!activeController) return;
+
 		setTesting(true);
 		setTestResult(null);
 
-		try {
-			// Configure API client with URL
-			gns3Api.setConfig({ baseUrl: url });
+		const cleanUrl = url.trim().replace(/\/+$/, "");
+		const cleanUser = username.trim();
+		const cleanPass = password;
 
-			// Authenticate if credentials are provided
-			if (username.trim() && password) {
-				await gns3Api.login(username.trim(), password);
+		try {
+			// Update API client baseUrl
+			gns3Api.setConfig({ baseUrl: cleanUrl });
+
+			let authToken: string | null = null;
+			let refreshToken: string | null = null;
+
+			// Authenticate only if credentials are provided
+			if (cleanUser && cleanPass) {
+				const loginRes = await gns3Api.login(cleanUser, cleanPass);
+				authToken = loginRes.access_token;
+				refreshToken = loginRes.refresh_token || null;
 			}
 
-			// Fetch version to confirm connection
+			// Validate connection by querying server version
 			const ver = await gns3Api.getVersion();
 
 			setTestResult({
@@ -119,33 +101,28 @@ export function SettingsModal() {
 				version: ver.version,
 			});
 
-			if (isAddingNew && controllerName.trim()) {
-				const newId = `ctrl-${Date.now()}`;
-				addController({
-					id: newId,
-					name: controllerName.trim(),
-					url,
-					username: username.trim(),
-					password,
-					is_active: true,
-					status: "connected",
-					version: ver.version,
-				});
-				setActiveController(newId);
-				setIsAddingNew(false);
-				setControllerName("");
-			} else {
-				setControllerConfig(url, username.trim(), password);
-			}
+			updateController(activeController.id, {
+				name: name.trim() || activeController.name,
+				url: cleanUrl,
+				username: cleanUser || undefined,
+				password: cleanPass || undefined,
+				authToken,
+				refreshToken,
+				version: ver.version,
+				status: "connected",
+				last_connected_at: new Date().toISOString(),
+			});
 
 			addEvent({
 				level: "success",
-				message: `Controller updated: ${url} (GNS3 ${ver.version})`,
+				message: `Controller updated: ${cleanUrl} (v${ver.version})`,
 				source: "Settings",
 			});
 
 			refetchVersion();
-			refetchMe();
+			if (cleanUser) {
+				refetchMe();
+			}
 		} catch (err: unknown) {
 			const msg = (err as Error).message || "Connection failed";
 			setTestResult({
@@ -162,14 +139,19 @@ export function SettingsModal() {
 		}
 	};
 
+	const handleSwitchController = () => {
+		setSettingsModalOpen(false);
+		disconnectController();
+		navigate({ to: "/" });
+	};
+
 	return (
 		<Dialog open={settingsModalOpen} onOpenChange={setSettingsModalOpen}>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Settings & Controller Profiles</DialogTitle>
+					<DialogTitle>Settings & Preferences</DialogTitle>
 					<DialogDescription>
-						Configure application appearance and manage remote or local GNS3
-						controllers.
+						Configure appearance and active GNS3 Controller server settings.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -203,126 +185,85 @@ export function SettingsModal() {
 						</div>
 					</div>
 
-					{/* Controller Selection & Management */}
-					<div className="flex flex-col space-y-2">
-						<div className="flex items-center justify-between">
-							<Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-								<Server className="w-3.5 h-3.5 text-primary" />
-								<span>GNS3 Controller Profile</span>
-							</Label>
-							<Button
-								type="button"
-								variant="ghost"
-								size="xs"
-								onClick={() => {
-									setIsAddingNew(!isAddingNew);
-									if (!isAddingNew) {
-										setControllerName("");
-										setUrl("");
-										setUsername("");
-										setPassword("");
-									}
-								}}
-								className="h-6 text-[11px] gap-1"
-							>
-								<Plus className="w-3 h-3" />
-								<span>{isAddingNew ? "Cancel" : "Add Profile"}</span>
-							</Button>
-						</div>
-
-						{!isAddingNew ? (
-							<div className="flex items-center gap-2">
-								<Select
-									value={activeControllerId}
-									onValueChange={handleSelectController}
+					{/* Active Controller Info & Switching */}
+					{activeController ? (
+						<div className="flex flex-col space-y-3">
+							<div className="flex items-center justify-between">
+								<Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+									<Server className="w-3.5 h-3.5 text-primary" />
+									<span>Active Controller: {activeController.name}</span>
+								</Label>
+								<Button
+									type="button"
+									variant="outline"
+									size="xs"
+									onClick={handleSwitchController}
+									className="h-6 text-[11px] gap-1 text-primary"
 								>
-									<SelectTrigger className="h-8 text-xs flex-1">
-										<SelectValue placeholder="Select Controller Profile" />
-									</SelectTrigger>
-									<SelectContent>
-										{controllers.map((ctrl) => (
-											<SelectItem key={ctrl.id} value={ctrl.id}>
-												{ctrl.name} ({ctrl.url})
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-								{controllers.length > 1 && (
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon-xs"
-										title="Delete this profile"
-										onClick={() => removeController(activeControllerId)}
-										className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-									>
-										<Trash2 className="w-3.5 h-3.5" />
-									</Button>
-								)}
+									<ArrowLeftRight className="w-3 h-3" />
+									<span>Switch</span>
+								</Button>
 							</div>
-						) : (
-							<div className="flex flex-col space-y-1">
-								<Label htmlFor="ctrl-name" className="text-[11px]">
-									Profile Name
+
+							<div className="flex flex-col space-y-1.5">
+								<Label htmlFor="ctrl-name-input" className="text-xs">
+									Display Name
 								</Label>
 								<Input
-									id="ctrl-name"
-									value={controllerName}
-									onChange={(e) => setControllerName(e.target.value)}
-									placeholder="e.g. Remote Lab Server"
+									id="ctrl-name-input"
+									value={name}
+									onChange={(e) => setName(e.target.value)}
 									className="h-8 text-xs"
 								/>
 							</div>
-						)}
-					</div>
 
-					{/* Connection Details */}
-					<div className="flex flex-col space-y-1.5">
-						<Label htmlFor="ctrl-url" className="text-xs">
-							Endpoint URL or Proxy Path
-						</Label>
-						<Input
-							id="ctrl-url"
-							value={url}
-							onChange={(e) => setUrl(e.target.value)}
-							placeholder="e.g. /api/gns3 or http://192.168.1.100:3080"
-							className="h-8 font-mono text-xs"
-						/>
-						<span className="text-[10px] text-muted-foreground">
-							Enter full host/port URL or use{" "}
-							<code className="bg-muted px-1 py-0.5 rounded">/api/gns3</code>{" "}
-							for local reverse proxy.
-						</span>
-					</div>
+							<div className="flex flex-col space-y-1.5">
+								<Label htmlFor="ctrl-url-input" className="text-xs">
+									Server URL
+								</Label>
+								<Input
+									id="ctrl-url-input"
+									value={url}
+									onChange={(e) => setUrl(e.target.value)}
+									placeholder="http://127.0.0.1:3080"
+									className="h-8 font-mono text-xs"
+								/>
+							</div>
 
-					<div className="grid grid-cols-2 gap-3">
-						<div className="flex flex-col space-y-1.5">
-							<Label htmlFor="ctrl-user" className="text-xs">
-								Username (Optional)
-							</Label>
-							<Input
-								id="ctrl-user"
-								value={username}
-								onChange={(e) => setUsername(e.target.value)}
-								placeholder="Username"
-								className="h-8 text-xs"
-							/>
+							<div className="grid grid-cols-2 gap-3">
+								<div className="flex flex-col space-y-1.5">
+									<Label htmlFor="ctrl-user-input" className="text-xs">
+										Username (Optional)
+									</Label>
+									<Input
+										id="ctrl-user-input"
+										value={username}
+										onChange={(e) => setUsername(e.target.value)}
+										placeholder="Optional"
+										className="h-8 text-xs"
+									/>
+								</div>
+
+								<div className="flex flex-col space-y-1.5">
+									<Label htmlFor="ctrl-pass-input" className="text-xs">
+										Password (Optional)
+									</Label>
+									<Input
+										id="ctrl-pass-input"
+										type="password"
+										value={password}
+										onChange={(e) => setPassword(e.target.value)}
+										placeholder="Optional"
+										className="h-8 text-xs"
+									/>
+								</div>
+							</div>
 						</div>
-
-						<div className="flex flex-col space-y-1.5">
-							<Label htmlFor="ctrl-pass" className="text-xs">
-								Password (Optional)
-							</Label>
-							<Input
-								id="ctrl-pass"
-								type="password"
-								value={password}
-								onChange={(e) => setPassword(e.target.value)}
-								placeholder="Password"
-								className="h-8 text-xs"
-							/>
+					) : (
+						<div className="text-center py-4 text-muted-foreground text-xs">
+							No active controller selected.
 						</div>
-					</div>
+					)}
 
 					{testResult && (
 						<div
@@ -341,7 +282,7 @@ export function SettingsModal() {
 								<span className="font-semibold">{testResult.message}</span>
 								{testResult.version && (
 									<span className="text-[11px] font-mono mt-0.5">
-										Controller Version: GNS3 {testResult.version}
+										Server Version: GNS3 v{testResult.version}
 									</span>
 								)}
 							</div>
@@ -358,24 +299,26 @@ export function SettingsModal() {
 						disabled={testing}
 						className="h-8 text-xs"
 					>
-						Cancel
+						Close
 					</Button>
-					<Button
-						type="button"
-						size="sm"
-						onClick={handleTestAndSave}
-						disabled={testing || !url.trim()}
-						className="h-8 text-xs gap-1.5"
-					>
-						{testing ? (
-							<>
-								<RefreshCw className="w-3.5 h-3.5 animate-spin" />
-								<span>Testing Connection...</span>
-							</>
-						) : (
-							<span>Test & Save</span>
-						)}
-					</Button>
+					{activeController && (
+						<Button
+							type="button"
+							size="sm"
+							onClick={handleTestAndSave}
+							disabled={testing || !url.trim()}
+							className="h-8 text-xs gap-1.5"
+						>
+							{testing ? (
+								<>
+									<RefreshCw className="w-3.5 h-3.5 animate-spin" />
+									<span>Connecting...</span>
+								</>
+							) : (
+								<span>Save & Reconnect</span>
+							)}
+						</Button>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

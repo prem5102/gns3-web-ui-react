@@ -38,7 +38,7 @@ export interface GNS3ClientConfig {
 }
 
 class GNS3ApiClient {
-	private baseUrl: string = "/api/gns3";
+	private baseUrl: string = "http://127.0.0.1:3080";
 	private authToken: string | null = null;
 	private refreshToken: string | null = null;
 	private onAuthChange?: (
@@ -99,13 +99,12 @@ class GNS3ApiClient {
 	}
 
 	public getWebSocketUrl(path: string): string {
-		let base = this.baseUrl;
+		let base = this.baseUrl.replace(/\/+$/, "");
 		if (base.startsWith("/")) {
-			// Relative URL, use window.location
 			const loc =
 				typeof window !== "undefined"
 					? window.location
-					: { protocol: "http:", host: "localhost:3000" };
+					: { protocol: "http:", host: "127.0.0.1:3080" };
 			const protocol = loc.protocol === "https:" ? "wss:" : "ws:";
 			base = `${protocol}//${loc.host}${base}`;
 		} else {
@@ -124,9 +123,11 @@ class GNS3ApiClient {
 		options: RequestInit = {},
 		retryOnAuth = true,
 	): Promise<T> {
-		let url = `${this.baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+		const cleanBase = this.baseUrl.replace(/\/+$/, "");
+		const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+		let url = `${cleanBase}${cleanEndpoint}`;
 		if (typeof window === "undefined" && url.startsWith("/")) {
-			const origin = process.env.BASE_URL || "http://localhost:3000";
+			const origin = process.env.BASE_URL || "http://127.0.0.1:3080";
 			url = `${origin}${url}`;
 		}
 		const headers = new Headers(options.headers || {});

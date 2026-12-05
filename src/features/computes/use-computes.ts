@@ -56,14 +56,3 @@ export function useConnectCompute() {
 		},
 	});
 }
-
-export function useDisconnectCompute() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		mutationFn: (computeId: string) => gns3Api.disconnectCompute(computeId),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: computeKeys.all });
-		},
-	});
-}

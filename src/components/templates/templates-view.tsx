@@ -28,7 +28,7 @@ import { CreateTemplateDialog } from "./create-template-dialog";
 import { TemplatesDataTable } from "./table";
 
 export function TemplatesView() {
-  const { data: templates = [], isLoading, isFetching, refetch } = useTemplates();
+  const { data: templates = [], isLoading } = useTemplates();
   const deleteTemplateMutation = useDeleteTemplate();
 
   const [scope, setScope] = useState<"all" | "custom" | "builtin">("all");
@@ -37,9 +37,6 @@ export function TemplatesView() {
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [templateToDelete, setTemplateToDelete] = useState<GNS3Template | null>(null);
-
-  const customCount = useMemo(() => templates.filter((t) => !t.builtin).length, [templates]);
-  const builtinCount = useMemo(() => templates.filter((t) => t.builtin).length, [templates]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -94,43 +91,6 @@ export function TemplatesView() {
         <Button size="sm" onClick={() => setCreateDialogOpen(true)} className="gap-2">
           <Plus className="w-4 h-4" />
           New Template
-        </Button>
-      </div>
-
-      {/* Scopes Navigation Bar */}
-      <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-        <Button
-          variant={scope === "all" ? "secondary" : "ghost"}
-          size="sm"
-          onClick={() => setScope("all")}
-          className="gap-1.5"
-        >
-          All Templates
-          <Badge variant="outline" className="text-xs px-1.5 py-0">
-            {templates.length}
-          </Badge>
-        </Button>
-        <Button
-          variant={scope === "custom" ? "secondary" : "ghost"}
-          size="sm"
-          onClick={() => setScope("custom")}
-          className="gap-1.5"
-        >
-          Custom
-          <Badge variant="outline" className="text-xs px-1.5 py-0">
-            {customCount}
-          </Badge>
-        </Button>
-        <Button
-          variant={scope === "builtin" ? "secondary" : "ghost"}
-          size="sm"
-          onClick={() => setScope("builtin")}
-          className="gap-1.5"
-        >
-          Built-in
-          <Badge variant="outline" className="text-xs px-1.5 py-0">
-            {builtinCount}
-          </Badge>
         </Button>
       </div>
 
